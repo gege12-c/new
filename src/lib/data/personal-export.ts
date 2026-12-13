@@ -52,6 +52,7 @@ const SECTIONS: Section[] = [
   { key: "activity_matches", read: ({ supabase, userId }) => supabase.from("session_activity_matches").select("*").eq("athlete_id", userId) },
   { key: "exports", read: ({ supabase, userId }) => supabase.from("workout_exports").select("*").eq("athlete_id", userId).order("created_at") },
   { key: "templates", read: ({ supabase, userId }) => supabase.from("workout_templates").select("*").eq("owner_id", userId).order("created_at") },
+  { key: "auto_plans", read: ({ supabase, userId }) => supabase.from("auto_plans").select("*, sessions:auto_plan_sessions(*)").eq("athlete_id", userId).order("created_at") },
   {
     key: "connections",
     read: ({ supabase, userId }) => supabase.from("external_connections").select("id, provider, status, scopes, connected_at, last_sync_at").eq("athlete_id", userId),

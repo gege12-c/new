@@ -6,6 +6,7 @@ import { MiniProfile } from "@/components/calendar/session-chip";
 import { StatusGlyph } from "@/components/calendar/status-glyph";
 import { PageContainer } from "@/components/layout/page";
 import { GettingStarted, type StartStep } from "@/components/athlete/getting-started";
+import { AutoPlanSync } from "@/components/autoplan/plan-controls";
 import { WellnessCard } from "@/components/athlete/wellness-card";
 import { InstallCard } from "@/components/pwa/install-app";
 import { PlanningLive } from "@/components/realtime/planning-live";
@@ -18,6 +19,8 @@ import { getEvents, getMyCoaches, getThresholds } from "@/lib/data/athlete";
 import { activityDuration } from "@/lib/activities/compare";
 import { unattachedActivities, withRealization } from "@/lib/activities/realization";
 import { getRealizedInRange } from "@/lib/data/activities";
+import { getActiveAutoPlan } from "@/lib/data/auto-plan";
+import { planWeeks, raceLabel } from "@/lib/autoplan/goals";
 import { getDeviceAccounts } from "@/lib/data/devices";
 import { getSessionsInRange, type CalendarSession } from "@/lib/data/planning";
 import { getWellness } from "@/lib/data/wellness";
@@ -105,7 +108,7 @@ async function AthleteHome({ searchParams }: Pick<PageProps<"/athlete">, "search
   const monday = startOfWeek(today);
   const weekAgo = addDays(today, -7);
   const from = weekAgo < monday ? weekAgo : monday;
-  const [planned, realized, events, coaches, thresholdRows, connection, wellness, devices] = await Promise.all([
+  const [planned, realized, events, coaches, thresholdRows, connection, wellness, devices, autoPlan] = await Promise.all([
     getSessionsInRange(supabase, userId, from, addDays(monday, 13)),
     getRealizedInRange(supabase, userId, from, addDays(monday, 13)),
     getEvents(supabase, userId),
@@ -115,7 +118,10 @@ async function AthleteHome({ searchParams }: Pick<PageProps<"/athlete">, "search
     getWellness(supabase, userId, today, today),
     // L'état des montres ne doit jamais empêcher l'accueil de s'afficher.
     getDeviceAccounts(supabase, userId).catch(() => "schema_pending" as const),
+    // Idem pour le plan automatique.
+    getActiveAutoPlan(supabase, userId).catch(() => null),
   ]);
+  const plan = autoPlan && autoPlan !== "schema_pending" && autoPlan.params ? { ...autoPlan, params: autoPlan.params } : null;
   const all = withRealization(planned, realized);
   const sessions = all.filter((s) => s.scheduled_date >= monday);
   // À traiter : la semaine écoulée.
@@ -213,10 +219,10 @@ async function AthleteHome({ searchParams }: Pick<PageProps<"/athlete">, "search
     {
       key: "seance",
       done: all.length > 0 || coaches.length > 0,
-      title: "Planifier une première séance",
-      text: "Choisissez une séance type (footing, seuil, sweet spot…), puis ajustez-la.",
-      action: "Créer",
-      href: `/athlete/sessions/new?date=${today}`,
+      title: "Planifier vos premières séances",
+      text: "Un plan automatique jusqu’à votre course (course à pied, trail, triathlon), qui s’adapte à vos retours.",
+      action: "Créer mon plan",
+      href: "/athlete/plan",
     },
   ];
 
@@ -228,6 +234,7 @@ async function AthleteHome({ searchParams }: Pick<PageProps<"/athlete">, "search
           <h1 className="display text-[34px] sm:text-[40px]">Aujourd’hui</h1>
         </div>
         <PlanningLive athleteId={userId} self />
+        {plan ? <AutoPlanSync /> : null}
       </header>
 
       {params.joined === "1" ? <Notice tone="success">Invitation acceptée : votre coach peut désormais suivre et planifier votre entraînement.</Notice> : null}
@@ -415,6 +422,18 @@ async function AthleteHome({ searchParams }: Pick<PageProps<"/athlete">, "search
                 </Link>
               </EmptyState>
             )}
+            {plan ? (
+              <Link href="/athlete/plan" className="group mt-3 flex items-center gap-3 border-t border-line pt-3 text-[13.5px]">
+                <span className="min-w-0 flex-1 truncate text-ink-soft">
+                  Plan automatique : {raceLabel(plan.params)}
+                  {today >= plan.start_date && today <= plan.race_date ? ` · semaine ${planWeeks(plan.start_date, today)} sur ${planWeeks(plan.start_date, plan.race_date)}` : ""}
+                </span>
+                <span className="flex shrink-0 items-center gap-0.5 font-semibold text-ink-soft group-hover:text-ink">
+                  Voir
+                  <ChevronRight className="size-4" aria-hidden />
+                </span>
+              </Link>
+            ) : null}
           </Panel>
 
           <Panel

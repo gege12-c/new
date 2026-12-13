@@ -9,6 +9,13 @@ describe("messages d'erreur", () => {
     expect(friendlyError({ message: "imported_session_read_only", code: "42501" })).toMatch(/intervals\.icu/);
   });
 
+  it("traduit les erreurs des plans automatiques, même une course entre deux créations", () => {
+    expect(friendlyError({ message: "auto_plan_exists", code: "23505" })).toMatch(/déjà en cours/);
+    expect(friendlyError({ message: 'duplicate key value violates unique constraint "auto_plans_one_active"', code: "23505" })).toMatch(/déjà en cours/);
+    expect(friendlyError({ message: "auto_plan_not_found", code: "42501" })).toBe("Ce plan automatique n’existe plus ou ne vous appartient pas.");
+    expect(friendlyError({ message: "auto_plan_not_active" })).toMatch(/arrêté/);
+  });
+
   it("explique un envoi d'email impossible", () => {
     expect(friendlyError({ code: "email_address_not_authorized" })).toMatch(/envoi d’emails/);
     expect(friendlyError({ message: "Error sending confirmation email" })).toMatch(/envoi d’emails/);

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ActivityPanel } from "@/components/activities/activity-panel";
+import { AutoPlanSync } from "@/components/autoplan/plan-controls";
 import { NotePanel } from "@/components/calendar/note-panel";
 import { PlanningCalendar, SportStatusFilters } from "@/components/calendar/planning-calendar";
 import { PageContainer } from "@/components/layout/page";
@@ -12,6 +13,7 @@ import { getProfile, requireSession } from "@/lib/auth/dal";
 import { getEvents, getThresholds } from "@/lib/data/athlete";
 import { unattachedActivities, withRealization } from "@/lib/activities/realization";
 import { getRealizedInRange } from "@/lib/data/activities";
+import { getActiveAutoPlan } from "@/lib/data/auto-plan";
 import { getCalendarNotes } from "@/lib/data/notes";
 import { getSessionsInRange } from "@/lib/data/planning";
 import { calendarHref, readCalendarQuery } from "@/lib/planning/calendar-query";
@@ -41,12 +43,14 @@ async function AthleteCalendar({ searchParams }: Pick<PageProps<"/athlete/calend
   // Les brouillons du coach ne sont jamais montrés à l’athlète (la RLS les exclut déjà).
   query.statuses = query.statuses?.filter((s) => s !== "draft");
   const { from, to } = viewRange(query.view, query.date);
-  const [planned, realized, thresholdRows, events, notes] = await Promise.all([
+  const [planned, realized, thresholdRows, events, notes, autoPlan] = await Promise.all([
     getSessionsInRange(supabase, userId, from, to),
     getRealizedInRange(supabase, userId, from, to),
     getThresholds(supabase, userId),
     getEvents(supabase, userId),
     getCalendarNotes(supabase, userId, from, to),
+    // Le plan automatique ne doit jamais empêcher le calendrier de s'afficher.
+    getActiveAutoPlan(supabase, userId).catch(() => null),
   ]);
   const sessions = withRealization(planned, realized);
   const thresholds = toAthleteThresholds(currentThresholds(thresholdRows, today));
@@ -57,6 +61,10 @@ async function AthleteCalendar({ searchParams }: Pick<PageProps<"/athlete/calend
       <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <h1 className="display text-[30px] sm:text-[36px]">Calendrier</h1>
         <div className="flex items-center gap-3">
+          {autoPlan && autoPlan !== "schema_pending" ? <AutoPlanSync /> : null}
+          <Link href="/athlete/plan" className="text-[13px] font-semibold text-ink-soft underline decoration-line-strong underline-offset-4 hover:text-ink">
+            Plan automatique
+          </Link>
           <Link href="/athlete/season" className="text-[13px] font-semibold text-ink-soft underline decoration-line-strong underline-offset-4 hover:text-ink">
             Vue saison
           </Link>

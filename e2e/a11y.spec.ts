@@ -116,6 +116,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       `/athlete/calendar?session=${sessionId}`,
       "/athlete/calendar?note=new",
       "/athlete/sessions/new",
+      "/athlete/plan",
       "/athlete/stats",
       "/athlete/season",
       "/athlete/profile",

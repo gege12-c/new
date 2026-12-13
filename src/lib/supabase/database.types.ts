@@ -387,6 +387,119 @@ export type Database = {
         };
         Relationships: [];
       };
+      auto_plan_sessions: {
+        Row: {
+          created_at: string;
+          digest: string;
+          expected_rpe: number | null;
+          plan_id: string;
+          planned_minutes: number | null;
+          scheduled_date: string;
+          session_id: string | null;
+          slot: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          digest: string;
+          expected_rpe?: number | null;
+          plan_id: string;
+          planned_minutes?: number | null;
+          scheduled_date: string;
+          session_id?: string | null;
+          slot: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          digest?: string;
+          expected_rpe?: number | null;
+          plan_id?: string;
+          planned_minutes?: number | null;
+          scheduled_date?: string;
+          session_id?: string | null;
+          slot?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "auto_plan_sessions_plan_id_fkey";
+            columns: ["plan_id"];
+            isOneToOne: false;
+            referencedRelation: "auto_plans";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "auto_plan_sessions_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: false;
+            referencedRelation: "planned_sessions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      auto_plans: {
+        Row: {
+          athlete_id: string;
+          created_at: string;
+          event_id: string | null;
+          id: string;
+          inputs_digest: string | null;
+          params: NonNullable<Json>;
+          race_date: string;
+          start_date: string;
+          status: string;
+          stopped_at: string | null;
+          synced_at: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          athlete_id: string;
+          created_at?: string;
+          event_id?: string | null;
+          id?: string;
+          inputs_digest?: string | null;
+          params: NonNullable<Json>;
+          race_date: string;
+          start_date: string;
+          status?: string;
+          stopped_at?: string | null;
+          synced_at?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          athlete_id?: string;
+          created_at?: string;
+          event_id?: string | null;
+          id?: string;
+          inputs_digest?: string | null;
+          params?: NonNullable<Json>;
+          race_date?: string;
+          start_date?: string;
+          status?: string;
+          stopped_at?: string | null;
+          synced_at?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "auto_plans_athlete_id_fkey";
+            columns: ["athlete_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "auto_plans_event_id_fkey";
+            columns: ["event_id"];
+            isOneToOne: false;
+            referencedRelation: "athlete_events";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       calendar_feeds: {
         Row: {
           athlete_id: string;
@@ -1859,6 +1972,18 @@ export type Database = {
         Args: { p_athlete: string; p_from: string; p_state?: string; p_to: string };
         Returns: number;
       };
+      create_auto_plan: {
+        Args: {
+          p_event: Json;
+          p_inputs?: string;
+          p_params: Json;
+          p_race: string;
+          p_sessions: Json;
+          p_start: string;
+          p_today: string;
+        };
+        Returns: string;
+      };
       create_calendar_feed: { Args: Record<PropertyKey, never>; Returns: string };
       create_invitation: {
         Args: { p_email?: string; p_valid_hours?: number };
@@ -1923,6 +2048,11 @@ export type Database = {
           expires_at: string;
           user_code: string;
         }[];
+      };
+      stop_auto_plan: { Args: { p_from: string; p_plan: string }; Returns: number };
+      sync_auto_plan: {
+        Args: { p_from: string; p_inputs?: string; p_plan: string; p_sessions: Json };
+        Returns: Json;
       };
       upsert_strava_activities: { Args: { p_connection: string; p_items: Json }; Returns: number };
       watch_sessions: { Args: { p_token: string }; Returns: Json };
