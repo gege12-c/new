@@ -332,6 +332,23 @@ Migration `20261031040000_training_plans.sql`.
 
 Les deux fonctions sont « security invoker » : la RLS et les déclencheurs des séances (droits de planification, journal, temps réel, envoi vers la montre, notifications) s'appliquent comme pour toute création de séance.
 
+## Plans automatiques
+
+Migration `20261213000000_auto_plans.sql`. Fonctionnement et règles d'adaptation : [AUTO_PLANS.md](AUTO_PLANS.md).
+
+| Table | Rôle | Points clés |
+| --- | --- | --- |
+| `auto_plans` | plan automatique d'un athlète jusqu'à sa course | `status` = `active`, `stopped` ou `finished`, un seul `active` par athlète ; `params` = saisie validée par l'application (objectif, niveau, jours, volume, vitesse de référence figée) ; `event_id` = compétition liée ; `inputs_digest` = empreinte des retours du dernier calcul ; lu par l'athlète et ses coachs, écrit par l'athlète seul |
+| `auto_plan_sessions` | séances écrites par le plan | `slot` = semaine et rôle (`w03-q1-1`, `w15-race`) ; `session_id` à null : séance supprimée par quelqu'un, jamais recréée ; `digest` = empreinte MD5 de la séance telle qu'écrite (date, heure, discipline, titre, objectif, consignes, nutrition, contenu, état, totaux) ; `planned_minutes` et `expected_rpe` = ce que prévoyait la séance, pour lire les retours |
+
+| Fonction | Usage |
+| --- | --- |
+| `create_auto_plan(paramètres, début, course, aujourd'hui, compétition, séances, empreinte)` | crée le plan de l'appelant, sa compétition (reprise si une existe ce jour-là) et ses séances publiées, en une transaction ; un plan en cours dont la course est passée devient `finished` ; un autre plan en cours est refusé |
+| `sync_auto_plan(plan, à partir du, séances, empreinte)` | met les séances à venir au niveau de ce que veut le plan : remplace ou retire les séances intactes, crée les places nouvelles, laisse les séances modifiées, déplacées, commentées, déclarées, rapprochées ou supprimées ; idempotente ; rend les nombres créés, remplacés, retirés, laissés |
+| `stop_auto_plan(plan, à partir du)` | arrête le plan et retire ses séances à venir encore intactes |
+
+Les trois fonctions sont « security invoker » et réservées à l'athlète du plan : la RLS et les déclencheurs des séances (journal, temps réel, notifications) s'appliquent. Pendant leurs écritures, le réglage de transaction `tricoach.defer_device_sync` suspend l'envoi vers la montre séance par séance (`private.device_session_changed`) : un seul envoi est mis en file à la fin.
+
 ## Journal d'audit
 
 Chaque création, modification et suppression sur les profils sportifs, relations, invitations, seuils, compétitions et séances est enregistrée avec son auteur. Pour une modification, seules les colonnes changées sont conservées (ancienne et nouvelle valeur). Le contenu structuré d'une séance est noté « modifié » sans être recopié, car l'enregistrement automatique le réécrit souvent.

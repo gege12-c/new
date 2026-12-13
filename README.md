@@ -1,6 +1,6 @@
 # TriCoach
 
-Plateforme de coaching triathlon : le coach programme sur le Web, l'athlète retrouve ses séances sur son téléphone, mises à jour en direct, les exporte vers ses appareils (Zwift, Garmin), et ses activités réelles (Strava, fichiers FIT) sont comparées au prévu.
+Plateforme de coaching triathlon : le coach programme sur le Web, l'athlète retrouve ses séances sur son téléphone, mises à jour en direct, les exporte vers ses appareils (Zwift, Garmin), et ses activités réelles (Strava, fichiers FIT) sont comparées au prévu. Un athlète sans coach peut aussi générer un plan automatique jusqu'à sa course, qui s'adapte à ses retours.
 Next.js 16 (TypeScript) + Supabase (PostgreSQL, Auth, RLS, Realtime), déployé sur Vercel.
 
 État d'avancement : [docs/STATUS.md](docs/STATUS.md). Cahier des charges : [CLAUDE.md](CLAUDE.md).
@@ -85,7 +85,7 @@ Après chaque déploiement de `main` réussi, le workflow GitHub « Production �
 
 ### Mettre à jour la base de production
 
-Les migrations pas encore appliquées en production (aucune au 31 octobre 2026 : la base est à jour) sont réunies dans un seul fichier, `supabase/production/pending.sql`, présent seulement quand il y en a, généré par `node scripts/production-sql.mjs` à partir de `supabase/migrations` (la CI vérifie qu'il est à jour et qu'il s'applique en une fois). Pour l'appliquer : ouvrez sa version brute sur GitHub, copiez tout le texte, puis Supabase > **SQL Editor** > **New query**, collez et cliquez sur **Run** (si Supabase signale une « destructive operation », confirmez : ce sont des fonctions qui effacent sur demande, rien n'est supprimé à l'application du fichier). Résultat attendu : « Success. No rows returned ». C'est tout ou rien : en cas d'erreur, la base reste inchangée. Une fois la mise à jour faite, les versions passent dans `supabase/production/applied.txt` et le fichier est régénéré.
+Les migrations pas encore appliquées en production (deux au 13 décembre 2026 : séances d'intervals.icu et plans automatiques) sont réunies dans un seul fichier, `supabase/production/pending.sql`, présent seulement quand il y en a, généré par `node scripts/production-sql.mjs` à partir de `supabase/migrations` (la CI vérifie qu'il est à jour et qu'il s'applique en une fois). Pour l'appliquer : ouvrez sa version brute sur GitHub, copiez tout le texte, puis Supabase > **SQL Editor** > **New query**, collez et cliquez sur **Run** (si Supabase signale une « destructive operation », confirmez : ce sont des fonctions qui effacent sur demande, rien n'est supprimé à l'application du fichier). Résultat attendu : « Success. No rows returned ». C'est tout ou rien : en cas d'erreur, la base reste inchangée. Une fois la mise à jour faite, les versions passent dans `supabase/production/applied.txt` et le fichier est régénéré.
 
 ### Sauvegardes
 
@@ -181,5 +181,6 @@ et lancez `npm run test:e2e` avec `STRAVA_CLIENT_ID=4242` et `SUPABASE_SECRET_KE
 - [docs/PARTNERS.md](docs/PARTNERS.md) : accès partenaires de Garmin et Suunto pour l'envoi automatique vers les montres (état, demande Suunto prête, pistes étudiées : application Suunto, application Android).
 - [docs/GARMIN_WATCH.md](docs/GARMIN_WATCH.md) : application TriCoach pour montre Garmin (fonctionnement, compilation dans GitHub, installation).
 - [docs/WATCHES.md](docs/WATCHES.md) : séances envoyées seules sur la montre (Suunto, Garmin, COROS) par intervals.icu, activités et séances prévues dans intervals.icu reprises dans TriCoach, et envoi direct à Suunto.
+- [docs/AUTO_PLANS.md](docs/AUTO_PLANS.md) : plans automatiques jusqu'à la course (course à pied, trail, triathlon), séances, intensités et règles d'adaptation aux retours de l'athlète.
 
 Fonctions de la phase 5 : application installable (manifeste, icônes, page hors connexion, sans aucune donnée gardée sur l'appareil), page « Progression » (athlète et coach), notifications dans l'application (cloche, réglages par type), rubrique « Vos données » des réglages (téléchargement de toutes ses données en JSON, suppression définitive du compte). La tâche quotidienne (`/api/cron/daily`, Vercel Cron) envoie aussi les rappels de séance sans retour ; elle demande `CRON_SECRET` et `SUPABASE_SECRET_KEY`.
