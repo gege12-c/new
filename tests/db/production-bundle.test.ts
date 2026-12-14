@@ -54,6 +54,34 @@ describe("mise à jour de la production", () => {
     expect(() => execFileSync("node", [path.join(ROOT, "scripts/production-sql.mjs"), "--check"], { stdio: "pipe" })).not.toThrow();
   });
 
+  it.runIf(existsSync(PENDING))("résiste à un collage qui ajoute l'indentation de la ligne précédente", () => {
+    // Collage fautif observé le 14 décembre 2026 : chaque ligne reçoit en plus l'indentation de la
+    // précédente, le texte gonfle et finit tronqué. Sans indentation, il arrive intact.
+    const sql = readFileSync(PENDING, "utf8");
+    let indent = "";
+    const pasted = sql
+      .split("\n")
+      .map((line) => {
+        const own = /^[ \t]*/.exec(line)![0];
+        indent += own;
+        return indent + line.slice(own.length);
+      })
+      .join("\n");
+    expect(pasted).toBe(sql);
+  });
+
+  it("refuse de retirer l'indentation d'une chaîne écrite sur plusieurs lignes", () => {
+    const flush = (sql: string) =>
+      execFileSync("node", ["--input-type=module", "-e", `import { flushLeft } from ${JSON.stringify(path.join(ROOT, "scripts/production-sql.mjs"))}; process.stdout.write(flushLeft(${JSON.stringify(sql)}));`], {
+        stdio: "pipe",
+      }).toString();
+    expect(flush("create function f() returns text language sql as $$\n  select 'l''athlète' -- l'apostrophe d'un commentaire\n$$;")).toBe(
+      "create function f() returns text language sql as $$\nselect 'l''athlète' -- l'apostrophe d'un commentaire\n$$;",
+    );
+    expect(() => flush("select 'deux\n  lignes';")).toThrow(/plusieurs lignes/);
+    expect(() => flush("select E'\\' deux\n  lignes';")).toThrow(/plusieurs lignes/);
+  });
+
   it.runIf(existsSync(PENDING))("s'applique en une fois et inscrit les migrations", async () => {
     const sql = readFileSync(PENDING, "utf8");
     await client.query(sql);

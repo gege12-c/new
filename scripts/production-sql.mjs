@@ -8,6 +8,9 @@
  *   node scripts/production-sql.mjs --check   échoue si le fichier n'est pas à jour
  *
  * Le fichier se colle tel quel dans Supabase > SQL Editor. Il est régénéré, jamais édité à la main.
+ * Ses lignes n'ont aucune indentation : certains collages (navigateur, téléphone) ajoutent à chaque
+ * ligne l'indentation de la précédente, et le texte gonfle jusqu'à être tronqué (« unterminated
+ * dollar-quoted string »). Sans indentation, rien ne s'accumule.
  */
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -34,6 +37,51 @@ export function pendingMigrations() {
     .sort()
     .map((file) => ({ file, version: file.slice(0, 14), name: file.slice(15, -4) }))
     .filter((m) => !applied.has(m.version));
+}
+
+/**
+ * Retire l'indentation de chaque ligne. En SQL comme en PL/pgSQL, les blancs en début de ligne ne
+ * comptent pas, sauf à l'intérieur d'une chaîne entre apostrophes écrite sur plusieurs lignes :
+ * dans ce cas, le script s'arrête plutôt que de modifier la chaîne. Les corps de fonction entre
+ * dollars sont du code : on y suit aussi les chaînes et les commentaires.
+ */
+export function flushLeft(sql) {
+  let quote = null; // "'" ou '"' ouvert en fin de ligne
+  let escapes = false; // chaîne E'…' : la barre oblique protège le caractère suivant
+  let block = 0; // profondeur de commentaire /* */
+  return sql
+    .split("\n")
+    .map((line, index) => {
+      if (quote) throw new Error(`Ligne ${index + 1} : chaîne entre apostrophes sur plusieurs lignes, son indentation ne peut pas être retirée sans la modifier.`);
+      const text = line.replace(/^[ \t]+/, "");
+      for (let i = 0; i < text.length; i++) {
+        const c = text[i];
+        const next = text[i + 1];
+        if (block) {
+          if (c === "*" && next === "/") {
+            block--;
+            i++;
+          } else if (c === "/" && next === "*") {
+            block++;
+            i++;
+          }
+        } else if (quote) {
+          if (escapes && c === "\\") i++;
+          else if (c === quote && next === quote) i++;
+          else if (c === quote) quote = null;
+        } else if (c === "-" && next === "-") {
+          break;
+        } else if (c === "/" && next === "*") {
+          block++;
+          i++;
+        } else if (c === "'" || c === '"') {
+          escapes = c === "'" && /[eE]/.test(text[i - 1] ?? "") && !/[A-Za-z0-9_]/.test(text[i - 2] ?? "");
+          quote = c;
+        }
+      }
+      return text;
+    })
+    .join("\n");
 }
 
 /** Contenu attendu de pending.sql, ou null s'il n'y a rien à appliquer. */
@@ -72,7 +120,7 @@ export function buildPendingSql() {
     "commit;",
     "",
   );
-  return parts.join("\n");
+  return flushLeft(parts.join("\n"));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -1,6 +1,12 @@
 # Avancement
 
-Dernière mise à jour : 13 décembre 2026, soir. Plans automatiques jusqu'à la course (course à pied, trail, triathlon), qui s'adaptent chaque semaine aux retours de l'athlète, pour vous et pour vos amis. Avant : phases 1 à 5 livrées ; montre par intervals.icu, activités et mesures du matin, courbes, plans d'entraînement du coach, vue saison, séances de votre coach reprises d'intervals.icu (31 octobre). Ce qui vous reste à faire est en fin de page.
+Dernière mise à jour : 14 décembre 2026, matin. Fichier de mise à jour de la base rendu insensible au collage qui l'avait tronqué (rien n'avait été modifié). Le 13 au soir : plans automatiques jusqu'à la course (course à pied, trail, triathlon), qui s'adaptent chaque semaine aux retours de l'athlète, pour vous et pour vos amis. Avant : phases 1 à 5 livrées ; montre par intervals.icu, activités et mesures du matin, courbes, plans d'entraînement du coach, vue saison, séances de votre coach reprises d'intervals.icu (31 octobre). Ce qui vous reste à faire est en fin de page.
+
+## Matin du 14 décembre : le fichier de mise à jour de la base, insensible au collage
+
+Votre premier collage de `pending.sql` dans Supabase a échoué (« unterminated dollar-quoted string ») : le collage avait ajouté à chaque ligne l'indentation de la précédente, le texte avait gonflé (168 000 caractères au lieu de 35 000) et Supabase l'avait reçu tronqué. Tout étant dans une seule transaction, rien n'a été modifié : la base de production est restée à 23 migrations (vérifié).
+
+Corrigé : `scripts/production-sql.mjs` écrit désormais le fichier sans aucune indentation (insignifiante en SQL), et refuse s'il rencontre une chaîne de caractères sur plusieurs lignes, dont l'indentation compterait. Vérifié : sur une base au niveau de la production, le nouveau fichier s'applique, donne un schéma identique aux migrations d'origine (4 146 lignes comparées), et un second collage est refusé ; test ajouté qui rejoue le collage fautif.
 
 ## Soir du 13 décembre (20 h) : plans automatiques, pour vous et vos amis
 
