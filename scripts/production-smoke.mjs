@@ -48,7 +48,7 @@ function notice(ok, label, detail = "") {
   console.log(`${ok ? "ok  " : "À FAIRE"} ${label}${detail ? ` : ${detail}` : ""}`);
   if (!ok && process.env.GITHUB_ACTIONS) console.log(`::warning title=Production::${label}${detail ? ` : ${detail}` : ""}`);
 }
-notice(report?.database === "current", "base de données à jour", `${report?.database ?? "inconnu"} (attendue : ${report?.expectedSchema ?? "?"}, supabase/production/pending.sql)`);
+notice(report?.database === "current", "base de données à jour", `${report?.database ?? "inconnu"} (attendue : ${report?.expectedSchema ?? "?"}, supabase/production/pending-*.sql)`);
 for (const [feature, label] of [
   ["serverKey", "clé secrète Supabase (SUPABASE_SECRET_KEY)"],
   ["encryption", "clé de chiffrement des comptes reliés (TOKEN_ENCRYPTION_KEY)"],

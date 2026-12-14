@@ -1,17 +1,24 @@
 /**
- * Le fichier de mise à jour de la production (supabase/production/pending.sql) est à jour, et il
- * s'applique en une fois sur une base au niveau de la production actuelle, tout ou rien.
+ * Les fichiers de mise à jour de la production (supabase/production/pending-1.sql, pending-2.sql…)
+ * sont à jour, tiennent chacun dans un collage depuis un téléphone (moins de 20 000 caractères),
+ * et s'appliquent dans l'ordre sur une base au niveau de la production actuelle, chacun tout ou
+ * rien, sans pouvoir être appliqués deux fois ni dans le désordre.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const PENDING = path.join(ROOT, "supabase/production/pending.sql");
+const PRODUCTION = path.join(ROOT, "supabase/production");
+const SCRIPT = path.join(ROOT, "scripts/production-sql.mjs");
 const SHIMS = [path.join(ROOT, "supabase/shims/platform.sql"), path.join(ROOT, "tests/db/supabase-shim.sql")];
+const PARTS = readdirSync(PRODUCTION)
+  .filter((f) => /^pending-\d+\.sql$/.test(f))
+  .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+const read = (file: string) => readFileSync(path.join(PRODUCTION, file), "utf8");
 const dbName = `bundle_${Date.now()}`;
 let admin: pg.Client;
 let client: pg.Client;
@@ -22,10 +29,28 @@ function urlFor(database: string) {
   return url.toString();
 }
 
-const applied = readFileSync(path.join(ROOT, "supabase/production/applied.txt"), "utf8")
+const applied = readFileSync(path.join(PRODUCTION, "applied.txt"), "utf8")
   .split("\n")
   .map((l) => l.trim())
   .filter((l) => l && !l.startsWith("#"));
+
+const recorded = async () => (await client.query("select version from supabase_migrations.schema_migrations order by version")).rows.map((r) => r.version as string);
+
+/** Applique un fichier comme le fait l'éditeur SQL : en une requête ; en cas d'échec, la transaction est annulée. */
+async function paste(file: string) {
+  try {
+    await client.query(read(file));
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw error;
+  }
+}
+
+/** compactSql, appelé comme le script (fichier .mjs sans types). */
+const compact = (sql: string) =>
+  execFileSync("node", ["--input-type=module", "-e", `import { compactSql } from ${JSON.stringify(SCRIPT)}; process.stdout.write(compactSql(${JSON.stringify(sql)}));`], {
+    stdio: "pipe",
+  }).toString();
 
 beforeAll(async () => {
   admin = new pg.Client({ connectionString: urlFor("postgres") });
@@ -50,53 +75,57 @@ afterAll(async () => {
 });
 
 describe("mise à jour de la production", () => {
-  it("le fichier est à jour par rapport aux migrations", () => {
-    expect(() => execFileSync("node", [path.join(ROOT, "scripts/production-sql.mjs"), "--check"], { stdio: "pipe" })).not.toThrow();
+  it("les parties sont à jour par rapport aux migrations", () => {
+    expect(() => execFileSync("node", [SCRIPT, "--check"], { stdio: "pipe" })).not.toThrow();
   });
 
-  it.runIf(existsSync(PENDING))("résiste à un collage qui ajoute l'indentation de la ligne précédente", () => {
+  it("chaque partie tient dans un collage depuis un téléphone (coupé à 20 000 caractères)", () => {
+    for (const file of PARTS) expect(read(file).length, file).toBeLessThanOrEqual(19000);
+  });
+
+  it("résiste à un collage qui ajoute l'indentation de la ligne précédente", () => {
     // Collage fautif observé le 14 décembre 2026 : chaque ligne reçoit en plus l'indentation de la
-    // précédente, le texte gonfle et finit tronqué. Sans indentation, il arrive intact.
-    const sql = readFileSync(PENDING, "utf8");
-    let indent = "";
-    const pasted = sql
-      .split("\n")
-      .map((line) => {
-        const own = /^[ \t]*/.exec(line)![0];
-        indent += own;
-        return indent + line.slice(own.length);
-      })
-      .join("\n");
-    expect(pasted).toBe(sql);
+    // précédente. Sans indentation, le texte arrive intact.
+    for (const file of PARTS) {
+      const sql = read(file);
+      let indent = "";
+      const pasted = sql
+        .split("\n")
+        .map((line) => {
+          const own = /^[ \t]*/.exec(line)![0];
+          indent += own;
+          return indent + line.slice(own.length);
+        })
+        .join("\n");
+      expect(pasted, file).toBe(sql);
+    }
   });
 
-  it("refuse de retirer l'indentation d'une chaîne écrite sur plusieurs lignes", () => {
-    const flush = (sql: string) =>
-      execFileSync("node", ["--input-type=module", "-e", `import { flushLeft } from ${JSON.stringify(path.join(ROOT, "scripts/production-sql.mjs"))}; process.stdout.write(flushLeft(${JSON.stringify(sql)}));`], {
-        stdio: "pipe",
-      }).toString();
-    expect(flush("create function f() returns text language sql as $$\n  select 'l''athlète' -- l'apostrophe d'un commentaire\n$$;")).toBe(
-      "create function f() returns text language sql as $$\nselect 'l''athlète' -- l'apostrophe d'un commentaire\n$$;",
+  it("compacte sans toucher aux chaînes, et refuse une chaîne écrite sur plusieurs lignes", () => {
+    expect(compact("create function f() returns text language sql as $$\n  /* doc\n  sur deux lignes */\n  select 'l''athlète -- pas un commentaire' -- l'apostrophe d'un commentaire\n$$;\n\n")).toBe(
+      "create function f() returns text language sql as $$\nselect 'l''athlète -- pas un commentaire'\n$$;",
     );
-    expect(() => flush("select 'deux\n  lignes';")).toThrow(/plusieurs lignes/);
-    expect(() => flush("select E'\\' deux\n  lignes';")).toThrow(/plusieurs lignes/);
+    expect(() => compact("select 'deux\n  lignes';")).toThrow(/plusieurs lignes/);
+    expect(() => compact("select E'\\' deux\n  lignes';")).toThrow(/plusieurs lignes/);
   });
 
-  it.runIf(existsSync(PENDING))("s'applique en une fois et inscrit les migrations", async () => {
-    const sql = readFileSync(PENDING, "utf8");
-    await client.query(sql);
-    const { rows } = await client.query("select version from supabase_migrations.schema_migrations order by version");
-    const pending = [...sql.matchAll(/^-- ===== (\d{14})_[a-z0-9_]+\.sql =====$/gm)].map((m) => m[1]);
-    expect(rows.map((r) => r.version)).toEqual([...applied, ...pending].sort());
+  it.runIf(PARTS.length > 1)("une partie collée avant la précédente est refusée, sans rien modifier", async () => {
+    const before = await recorded();
+    await expect(paste(PARTS[1])).rejects.toThrow(/appliquez d'abord la partie 1/);
+    expect(await recorded()).toEqual(before);
+  });
+
+  it.runIf(PARTS.length > 0)("s'appliquent dans l'ordre, chacune refusée si on la colle une seconde fois", async () => {
+    const pending: string[] = [];
+    for (const file of PARTS) {
+      await paste(file);
+      pending.push(...[...read(file).matchAll(/\('(\d{14})', '[a-z0-9_]+'\)/g)].map((m) => m[1]));
+      const after = await recorded();
+      await expect(paste(file)).rejects.toThrow(/déjà appliquée \(migration already exists\)/);
+      expect(await recorded()).toEqual(after);
+    }
+    expect(await recorded()).toEqual([...applied, ...pending].sort());
     const tables = await client.query("select to_regclass('public.activities') as a, to_regclass('public.workout_exports') as e");
     expect(tables.rows[0]).toEqual({ a: "activities", e: "workout_exports" });
-  });
-
-  it.runIf(existsSync(PENDING))("collé une seconde fois, il échoue sans rien modifier", async () => {
-    const before = await client.query("select count(*)::int as n from supabase_migrations.schema_migrations");
-    await expect(client.query(readFileSync(PENDING, "utf8"))).rejects.toThrow(/already exists/);
-    await client.query("rollback").catch(() => undefined);
-    const after = await client.query("select count(*)::int as n from supabase_migrations.schema_migrations");
-    expect(after.rows[0].n).toBe(before.rows[0].n);
   });
 });

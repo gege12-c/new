@@ -37,8 +37,8 @@ jobs:
       - run: npm run watch:check
       - run: npm run build
 
-  # Le fichier de mise à jour de la production (supabase/production/pending.sql) s'applique en une
-  # seule fois sur la pile Supabase officielle, remise au niveau de la production actuelle.
+  # Les fichiers de mise à jour de la production (supabase/production/pending-*.sql) s'appliquent, dans l'ordre,
+  # chacun en une transaction, sur la pile Supabase officielle remise au niveau de la production actuelle.
   production-sql:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -57,10 +57,14 @@ jobs:
           ls supabase/migrations "$RUNNER_TEMP/pending"
       - name: Start Supabase at the production level
         run: supabase start -x storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
-      - name: Apply the production SQL file (one transaction)
+      - name: Apply the production SQL parts in order (one transaction each)
         run: |
-          test -f supabase/production/pending.sql || { echo "Rien à appliquer."; exit 0; }
-          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -q -f supabase/production/pending.sql
+          parts="$(ls supabase/production/pending-*.sql 2>/dev/null | sort -V)"
+          test -n "$parts" || { echo "Rien à appliquer."; exit 0; }
+          for part in $parts; do
+            echo "Partie : $part"
+            psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -q -f "$part"
+          done
       - name: Check the recorded migrations
         run: |
           expected="$(ls "$RUNNER_TEMP/pending" | cut -c1-14 | sort)"

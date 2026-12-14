@@ -20,7 +20,7 @@ const AuthSettingsSchema = z.object({
 
 export type SupabaseStatus = "ok" | "not_configured" | "invalid_key" | "unreachable" | "unexpected_response";
 
-/** current: every migration applied; update_pending: supabase/production/pending.sql still to run. */
+/** current: every migration applied; update_pending: supabase/production/pending-*.sql still to run. */
 export type DatabaseStatus = "current" | "update_pending" | "unknown";
 
 export type ServerFeatures = {
